@@ -211,8 +211,8 @@ public class FarmGameView extends View implements NetworkClient.Listener {
                 }
             }
             JSONArray sharedCrops = state.optJSONArray("crops");
-            if (sharedCrops != null && sharedCrops.length() == crops.length()) {
-                for (int i = 0; i < crops.length(); i++) {
+            if (sharedCrops != null && sharedCrops.length() == crops.length) {
+                for (int i = 0; i < crops.length; i++) {
                     int next = sharedCrops.optInt(i, crops[i]);
                     if (next >= 0 && next <= 3 && next != crops[i]) {
                         crops[i] = next;
