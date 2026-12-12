@@ -49,7 +49,7 @@ public class MainActivity extends Activity implements FarmGameView.Host {
         EditText name = new EditText(this);
         name.setSingleLine(true);
         name.setHint("Nama pemain");
-        name.setText("Petani");
+        name.setText("Bima");
         panel.addView(name);
 
         EditText room = new EditText(this);
