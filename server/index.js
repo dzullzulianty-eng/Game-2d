@@ -36,11 +36,12 @@ function sendError(ws, message) {
 }
 
 function sendStateToRoom(room) {
-  const players = [...room.clients].map((client) => ({
+  const players = [...room.clients].map((client, index) => ({
     id: client.playerId,
     name: client.playerName,
     x: client.x,
-    y: client.y
+    y: client.y,
+    female: index === 1
   }));
 
   for (const client of room.clients) {
