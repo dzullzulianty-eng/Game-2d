@@ -336,47 +336,42 @@ public class FarmGameView extends View implements NetworkClient.Listener {
         }
     }
 
+    /**
+     * Temporary movement-test map: a completely open grassy field.
+     * No buildings, trees, water, crops, fences or collision props are drawn.
+     */
     private void drawWorld(Canvas c) {
         float w = getWidth();
         float h = getHeight();
         sceneTop = 54f;
-        sceneBottom = h - 142f;
+        sceneBottom = h - 152f;
         float sceneHeight = Math.max(120f, sceneBottom - sceneTop);
+
         tileSize = Math.max(12f, Math.min(w / 22f, sceneHeight / 11f));
         float visibleW = w / tileSize;
         float visibleH = sceneHeight / tileSize;
-        cameraX = Math.max(0, Math.min(WORLD_W - visibleW, playerX - visibleW / 2f));
-        cameraY = Math.max(0, Math.min(WORLD_H - visibleH, playerY - visibleH / 2f));
 
-        c.drawColor(0xFF79B957);
-        int startX = Math.max(0, (int) cameraX);
-        int endX = Math.min(WORLD_W, (int) Math.ceil(cameraX + visibleW) + 1);
-        int startY = Math.max(0, (int) cameraY);
-        int endY = Math.min(WORLD_H, (int) Math.ceil(cameraY + visibleH) + 1);
+        cameraX = Math.max(0f, Math.min(WORLD_W - visibleW, playerX - visibleW / 2f));
+        cameraY = Math.max(0f, Math.min(WORLD_H - visibleH, playerY - visibleH / 2f));
 
-        for (int y = startY; y < endY; y++) {
-            for (int x = startX; x < endX; x++) {
-                float sx = (x - cameraX) * tileSize;
-                float sy = sceneTop + (y - cameraY) * tileSize;
-                boolean path = isPath(x, y);
-                int base = path ? 0xFFC5A66C : (((x * 17 + y * 31) % 7 == 0) ? 0xFF73AD50 : 0xFF79B957);
-                fill(c, sx, sy, sx + tileSize + 1, sy + tileSize + 1, base);
-                if (!path && (x + y) % 5 == 0) {
-                    fill(c, sx + tileSize * .25f, sy + tileSize * .66f,
-                            sx + tileSize * .38f, sy + tileSize * .79f, 0xFF4F963F);
-                }
-                if (isWater(x, y)) {
-                    fill(c, sx, sy, sx + tileSize + 1, sy + tileSize + 1, 0xFF4E9FC0);
-                    fill(c, sx + tileSize * .18f, sy + tileSize * .28f,
-                            sx + tileSize * .72f, sy + tileSize * .38f, 0xFF9BD8E3);
-                }
-                if (isTree(x, y)) drawTree(c, sx, sy);
-            }
+        // Flat grass with a very soft grid so movement and scale are easy to judge.
+        c.drawColor(0xFF78B85C);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1f);
+        paint.setColor(0x22709E55);
+
+        float firstGridX = -(cameraX % 1f) * tileSize;
+        float firstGridY = sceneTop - (cameraY % 1f) * tileSize;
+
+        for (float gx = firstGridX; gx <= w; gx += tileSize) {
+            c.drawLine(gx, sceneTop, gx, sceneBottom, paint);
         }
+        for (float gy = firstGridY; gy <= sceneBottom; gy += tileSize) {
+            if (gy >= sceneTop) c.drawLine(0, gy, w, gy, paint);
+        }
+        paint.setStyle(Paint.Style.FILL);
 
-        drawHouse(c);
-        for (int i = 0; i < crops.length; i++) drawPlot(c, i);
-
+        // Draw only the two test characters. Their feet define their world position.
         float localScreenX = (playerX - cameraX) * tileSize;
         float localFeetY = sceneTop + (playerY - cameraY) * tileSize;
         CharacterAnimator.draw(c, paint, tileSize, localScreenX, localFeetY,
@@ -448,53 +443,56 @@ public class FarmGameView extends View implements NetworkClient.Listener {
     private void drawHud(Canvas c) {
         float w = getWidth();
         fill(c, 0, 0, w, 52, 0xE9224935);
+
         paint.setColor(0xFFFFFFFF);
         paint.setTextAlign(Paint.Align.LEFT);
-        paint.setTextSize(17f);
-        c.drawText("PIXEL FARM", 14, 23, paint);
-        paint.setTextSize(11f);
-        c.drawText("Hari " + day + "   Koin " + coins, 15, 42, paint);
-        paint.setTextAlign(Paint.Align.RIGHT);
-        paint.setTextSize(12f);
+        paint.setTextSize(16f);
+        c.drawText("PIXEL FARM — TEST GERAK", 14, 23, paint);
+
+        paint.setTextSize(10f);
         paint.setColor(online ? 0xFFB9F2A4 : 0xFFFFE2A5);
-        c.drawText(connectionStatus, w - 14, 21, paint);
-        paint.setColor(0xFFFFFFFF);
-        c.drawText("ONLINE", w - 84, 42, paint);
-        c.drawText("OFFLINE", w - 158, 42, paint);
+        c.drawText(connectionStatus, 15, 41, paint);
+
+        // Keep connection controls visible while the movement pad stays uncluttered.
+        drawButton(c, w - 196f, 7f, w - 112f, 45f, "OFFLINE");
+        drawButton(c, w - 104f, 7f, w - 12f, 45f, "ONLINE");
     }
 
     private void drawControls(Canvas c) {
         float w = getWidth();
         float h = getHeight();
-        fill(c, 0, h - 137, w, h, 0xD91A382A);
-        float cx = 77f;
-        float cy = h - 68f;
-        drawButton(c, cx - 27, cy - 28, cx + 27, cy + 26, "●");
-        drawButton(c, cx - 27, cy - 82, cx + 27, cy - 30, "▲");
-        drawButton(c, cx - 82, cy - 28, cx - 30, cy + 26, "◀");
-        drawButton(c, cx + 30, cy - 28, cx + 82, cy + 26, "▶");
-        float bx = w - 62f;
-        drawButton(c, bx - 49, h - 132, bx + 49, h - 94, "TANAM");
-        drawButton(c, bx - 49, h - 89, bx + 49, h - 51, "SIRAM");
-        drawButton(c, bx - 49, h - 46, bx + 49, h - 8, "PANEN");
-        paint.setTextAlign(Paint.Align.CENTER);
+
+        // One compact four-way pad; no farming or action buttons in this test build.
+        fill(c, 0, h - 152f, w, h, 0xD91A382A);
+
+        drawButton(c, 48f, h - 144f, 96f, h - 96f, "↑");
+        drawButton(c, 4f, h - 96f, 48f, h - 48f, "←");
+        drawButton(c, 96f, h - 96f, 140f, h - 48f, "→");
+        drawButton(c, 48f, h - 48f, 96f, h, "↓");
+
+        paint.setTextAlign(Paint.Align.LEFT);
         paint.setTextSize(10f);
         paint.setColor(0xFFE5F0DE);
-        c.drawText("Sentuh petak lalu pilih aksi", w * .5f, h - 17, paint);
+        c.drawText("GERAK", 154f, h - 82f, paint);
+        c.drawText("Tekan dan tahan arah", 154f, h - 64f, paint);
+        c.drawText("Lepas untuk berhenti", 154f, h - 48f, paint);
     }
 
     private void drawButton(Canvas c, float left, float top, float right, float bottom, String label) {
+        paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xCC315B42);
-        c.drawRoundRect(new RectF(left, top, right, bottom), 9, 9, paint);
+        c.drawRoundRect(new RectF(left, top, right, bottom), 9f, 9f, paint);
+
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1.5f);
         paint.setColor(0xFFB8D7A9);
-        c.drawRoundRect(new RectF(left, top, right, bottom), 9, 9, paint);
+        c.drawRoundRect(new RectF(left, top, right, bottom), 9f, 9f, paint);
+
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xFFFFFFFF);
-        paint.setTextSize(label.length() > 2 ? 11f : 20f);
+        paint.setTextSize(label.length() > 2 ? 10f : 21f);
         paint.setTextAlign(Paint.Align.CENTER);
-        c.drawText(label, (left + right) / 2f, (top + bottom) / 2f + 4f, paint);
+        c.drawText(label, (left + right) / 2f, (top + bottom) / 2f + 7f, paint);
     }
 
     private void fill(Canvas c, float left, float top, float right, float bottom, int color) {
@@ -503,101 +501,63 @@ public class FarmGameView extends View implements NetworkClient.Listener {
         c.drawRect(left, top, right, bottom, paint);
     }
 
-    private void choosePlot(float sx, float sy) {
-        float worldX = cameraX + sx / tileSize;
-        float worldY = cameraY + (sy - sceneTop) / tileSize;
-        float best = Float.MAX_VALUE;
-        for (int i = 0; i < crops.length; i++) {
-            float dx = worldX - (PLOT_X[i] + .5f);
-            float dy = worldY - (PLOT_Y[i] + .5f);
-            float distance = dx * dx + dy * dy;
-            if (distance < best) {
-                best = distance;
-                selectedPlot = i;
-            }
+    private void setDirectionFromTouch(float x, float y) {
+        float h = getHeight();
+
+        touchDirectionX = 0f;
+        touchDirectionY = 0f;
+
+        if (inside(x, y, 48f, h - 144f, 96f, h - 96f)) {
+            touchDirectionY = -1f;
+        } else if (inside(x, y, 4f, h - 96f, 48f, h - 48f)) {
+            touchDirectionX = -1f;
+        } else if (inside(x, y, 96f, h - 96f, 140f, h - 48f)) {
+            touchDirectionX = 1f;
+        } else if (inside(x, y, 48f, h - 48f, 96f, h)) {
+            touchDirectionY = 1f;
         }
-        invalidate();
     }
 
-    private void doFarmAction(int action) {
-        int index = selectedPlot;
-        boolean changed = false;
-        if (action == 0 && crops[index] == 0) {
-            crops[index] = 1;
-            changed = true;
-        } else if (action == 1 && crops[index] == 1) {
-            crops[index] = 2;
-            readyAt[index] = System.currentTimeMillis() + 25000L;
-            changed = true;
-        } else if (action == 2 && crops[index] == 3) {
-            crops[index] = 0;
-            readyAt[index] = 0;
-            coins += 10;
-            changed = true;
-        } else if (action == 0) {
-            host.showMessage("Petak ini sudah terisi. Pilih petak kosong untuk menanam.");
-        } else if (action == 1) {
-            host.showMessage("Tanaman harus ditanam terlebih dahulu.");
-        } else {
-            host.showMessage("Tanaman belum siap dipanen. Siram dan tunggu sampai tumbuh.");
-        }
-
-        if (changed) {
-            if (online && network != null) {
-                String actionName = action == 0 ? "plant" : action == 1 ? "water" : "harvest";
-                network.sendFarmAction(index, actionName);
-            }
-            saveGame();
-            invalidate();
-        }
+    private boolean inside(float x, float y, float left, float top, float right, float bottom) {
+        return x >= left && x <= right && y >= top && y <= bottom;
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         float x = event.getX();
         float y = event.getY();
-        float h = getHeight();
         float w = getWidth();
+        float h = getHeight();
 
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_MOVE:
-                if (y > h - 137 && x < 180) {
-                    float cx = 77f;
-                    float cy = h - 68f;
-                    float dx = x - cx;
-                    float dy = y - cy;
-                    touchDirectionX = 0;
-                    touchDirectionY = 0;
-                    if (Math.abs(dx) < 18 && Math.abs(dy) < 18) {
-                        touchDirectionX = 0;
-                        touchDirectionY = 0;
-                    } else if (Math.abs(dx) > Math.abs(dy)) touchDirectionX = dx < 0 ? -1 : 1;
-                    else touchDirectionY = dy < 0 ? -1 : 1;
+                if (y >= h - 152f) {
+                    setDirectionFromTouch(x, y);
                     return true;
                 }
+
                 if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    touchDirectionX = 0;
-                    touchDirectionY = 0;
-                    if (y < 52 && x > w - 110) {
+                    touchDirectionX = 0f;
+                    touchDirectionY = 0f;
+
+                    if (y < 52f && x > w - 110f) {
                         host.requestOnline();
-                    } else if (y < 52 && x > w - 205 && x <= w - 110) {
+                    } else if (y < 52f && x > w - 205f && x <= w - 110f) {
                         host.requestOffline();
-                    } else if (y > h - 137 && x > w - 120) {
-                        if (y > h - 52) doFarmAction(2);
-                        else if (y > h - 95) doFarmAction(1);
-                        else doFarmAction(0);
-                    } else if (y >= sceneTop && y <= sceneBottom) {
-                        choosePlot(x, y);
                     }
                 }
                 return true;
+
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                touchDirectionX = 0;
-                touchDirectionY = 0;
+                touchDirectionX = 0f;
+                touchDirectionY = 0f;
+                return true;
+
+            default:
                 return true;
         }
-        return true;
     }
+
 }
