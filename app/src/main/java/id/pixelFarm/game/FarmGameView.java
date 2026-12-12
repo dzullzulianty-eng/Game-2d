@@ -59,6 +59,8 @@ public class FarmGameView extends View implements NetworkClient.Listener {
     private int day = 1;
     private int selectedPlot = 1;
     private boolean remotePresent;
+    private boolean localFemale;
+    private boolean remoteFemale = true;
     private boolean online;
     private boolean running = true;
     private String playerName = "Bima";
@@ -138,10 +140,15 @@ public class FarmGameView extends View implements NetworkClient.Listener {
             if (list != null) {
                 for (int i = 0; i < list.length(); i++) {
                     JSONObject p = list.optJSONObject(i);
-                    if (p == null || p.optString("id", "").equals(selfId)) continue;
+                    if (p == null) continue;
+                    if (p.optString("id", "").equals(selfId)) {
+                        localFemale = p.optBoolean("female", false);
+                        continue;
+                    }
                     remoteX = (float) p.optDouble("x", remoteX);
                     remoteY = (float) p.optDouble("y", remoteY);
                     remoteName = p.optString("name", "Pemain 2");
+                    remoteFemale = p.optBoolean("female", true);
                     remotePresent = true;
                     break;
                 }
@@ -273,8 +280,8 @@ public class FarmGameView extends View implements NetworkClient.Listener {
 
         drawHouse(c);
         for (int i = 0; i < crops.length; i++) drawPlot(c, i);
-        drawPlayer(c, playerX, playerY, false, playerName);
-        if (remotePresent) drawPlayer(c, remoteX, remoteY, true, remoteName);
+        drawPlayer(c, playerX, playerY, localFemale, playerName);
+        if (remotePresent) drawPlayer(c, remoteX, remoteY, remoteFemale, remoteName);
     }
 
     private boolean isPath(int x, int y) {
@@ -487,7 +494,10 @@ public class FarmGameView extends View implements NetworkClient.Listener {
                     float dy = y - cy;
                     touchDirectionX = 0;
                     touchDirectionY = 0;
-                    if (Math.abs(dx) > Math.abs(dy)) touchDirectionX = dx < 0 ? -1 : 1;
+                    if (Math.abs(dx) < 18 && Math.abs(dy) < 18) {
+                        touchDirectionX = 0;
+                        touchDirectionY = 0;
+                    } else if (Math.abs(dx) > Math.abs(dy)) touchDirectionX = dx < 0 ? -1 : 1;
                     else touchDirectionY = dy < 0 ? -1 : 1;
                     return true;
                 }
@@ -496,7 +506,7 @@ public class FarmGameView extends View implements NetworkClient.Listener {
                     touchDirectionY = 0;
                     if (y < 52 && x > w - 110) {
                         host.requestOnline();
-                    } else if (y < 52 && x < 110) {
+                    } else if (y < 52 && x > w - 205 && x <= w - 110) {
                         host.requestOffline();
                     } else if (y > h - 137 && x > w - 120) {
                         if (y > h - 52) doFarmAction(2);
