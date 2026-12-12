@@ -55,7 +55,7 @@ public final class Bima3DView extends TextureView implements Choreographer.Frame
     private int facing;
     private int lastAppliedFacing = -1;
 
-    private int rootInstance = -1;
+    private int rootEntity = -1;
     private float[] baseRootTransform;
     private Uri pendingModelUri;
 
@@ -145,7 +145,7 @@ public final class Bima3DView extends TextureView implements Choreographer.Frame
             modelReady = false;
             errorReported = false;
             setAlpha(0.0f);
-            rootInstance = -1;
+            rootEntity = -1;
             baseRootTransform = null;
             lastAppliedFacing = -1;
 
@@ -253,11 +253,12 @@ public final class Bima3DView extends TextureView implements Choreographer.Frame
         modelViewer.transformToUnitCube(new Float3(0.0f, 0.0f, -4.0f));
 
         TransformManager transforms = modelViewer.getEngine().getTransformManager();
-        int rootEntity = modelViewer.getAsset().getRoot();
+        rootEntity = modelViewer.getAsset().getRoot();
         if (!transforms.hasComponent(rootEntity)) {
             throw new IllegalStateException("Root transform Bima tidak ditemukan.");
         }
-        rootInstance = transforms.getInstance(rootEntity);
+        // TransformManager instances are transient; keep the stable entity ID only.
+        int rootInstance = transforms.getInstance(rootEntity);
         baseRootTransform = transforms.getTransform(rootInstance, null);
 
         modelReady = true;
@@ -269,7 +270,7 @@ public final class Bima3DView extends TextureView implements Choreographer.Frame
     }
 
     private void applyFacingIfChanged() {
-        if (rootInstance < 0 || baseRootTransform == null || facing == lastAppliedFacing) return;
+        if (rootEntity < 0 || baseRootTransform == null || facing == lastAppliedFacing) return;
 
         float angle;
         switch (facing) {
@@ -292,8 +293,10 @@ public final class Bima3DView extends TextureView implements Choreographer.Frame
         float[] transformed = new float[16];
         Matrix.setRotateM(rotation, 0, angle, 0.0f, 1.0f, 0.0f);
         Matrix.multiplyMM(transformed, 0, baseRootTransform, 0, rotation, 0);
-        modelViewer.getEngine().getTransformManager()
-                .setTransform(rootInstance, transformed);
+        TransformManager transforms = modelViewer.getEngine().getTransformManager();
+        if (!transforms.hasComponent(rootEntity)) return;
+        int currentInstance = transforms.getInstance(rootEntity);
+        transforms.setTransform(currentInstance, transformed);
         lastAppliedFacing = facing;
     }
 
