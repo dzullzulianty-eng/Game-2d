@@ -22,4 +22,9 @@ android {
 
 dependencies {
     implementation "com.squareup.okhttp3:okhttp:4.12.0"
+
+    // Filament renders Bima's skinned GLB over the existing Canvas world.
+    implementation "com.google.android.filament:filament-android:1.81.1"
+    implementation "com.google.android.filament:gltfio-android:1.81.1"
+    implementation "com.google.android.filament:filament-utils-android:1.81.1"
 }

@@ -64,6 +64,15 @@ public class FarmGameView extends View implements NetworkClient.Listener {
     private String connectionStatus = "OFFLINE";
     private NetworkClient network;
 
+    /** Receives Bima's screen-space transform from the existing 2D world camera. */
+    public interface CharacterFrameListener {
+        void onCharacterFrame(float centerX, float feetY, float tileSize,
+                              int facing, boolean moving, float walkPhase);
+    }
+
+    private CharacterFrameListener characterFrameListener;
+    private boolean use3dCharacter;
+
     public FarmGameView(Context context, Host host) {
         super(context);
         this.host = host;
@@ -71,6 +80,16 @@ public class FarmGameView extends View implements NetworkClient.Listener {
         setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         setFocusable(true);
         loadGame();
+    }
+
+    public void setCharacterFrameListener(CharacterFrameListener listener) {
+        characterFrameListener = listener;
+    }
+
+    /** Switches to the skinned GLB only after Filament reports the model ready. */
+    public void setUse3dCharacter(boolean enabled) {
+        use3dCharacter = enabled;
+        invalidate();
     }
 
     public void connectOnline(String url, String name, String room) {
@@ -317,9 +336,27 @@ public class FarmGameView extends View implements NetworkClient.Listener {
         // Draw only the two test characters. Their feet define their world position.
         float localScreenX = (playerX - cameraX) * tileSize;
         float localFeetY = sceneTop + (playerY - cameraY) * tileSize;
-        // This development stage intentionally renders Bima alone.
-        CharacterAnimator.draw(c, paint, tileSize, localScreenX, localFeetY,
-                "Bima", localFacing, localMoving, localWalkPhase);
+        // Keep the Canvas camera and D-pad as the source of movement. The GLB
+        // overlay receives this exact screen-space position every frame.
+        if (characterFrameListener != null) {
+            characterFrameListener.onCharacterFrame(localScreenX, localFeetY, tileSize,
+                    localFacing, localMoving, localWalkPhase);
+        }
+
+        if (!use3dCharacter) {
+            // Safe fallback remains visible if Filament or the GLB cannot load.
+            CharacterAnimator.draw(c, paint, tileSize, localScreenX, localFeetY,
+                    "Bima", localFacing, localMoving, localWalkPhase);
+        } else {
+            paint.setAntiAlias(true);
+            paint.setColor(0xFFFFFFFF);
+            paint.setTextSize(Math.max(10f, tileSize * 0.52f));
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setShadowLayer(2f, 1f, 1f, 0xCC17251B);
+            c.drawText("Bima", localScreenX, localFeetY - tileSize * 2.15f, paint);
+            paint.clearShadowLayer();
+            paint.setAntiAlias(false);
+        }
     }
 
     private boolean isPath(int x, int y) {

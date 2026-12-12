@@ -1,9 +1,12 @@
 package id.pixelFarm.game;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.widget.FrameLayout;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -13,6 +16,8 @@ import android.widget.TextView;
 
 public class MainActivity extends Activity implements FarmGameView.Host {
     private FarmGameView gameView;
+    private Bima3DView bima3DView;
+    private static final int REQUEST_BIMA_GLB = 3107;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -20,8 +25,52 @@ public class MainActivity extends Activity implements FarmGameView.Host {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setStatusBarColor(0xFF173D2D);
         getWindow().setNavigationBarColor(0xFF173D2D);
+        FrameLayout root = new FrameLayout(this);
         gameView = new FarmGameView(this, this);
-        setContentView(gameView);
+        bima3DView = new Bima3DView(this);
+
+        root.addView(gameView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        FrameLayout.LayoutParams modelParams = new FrameLayout.LayoutParams(
+                1, 1, Gravity.TOP | Gravity.LEFT);
+        root.addView(bima3DView, modelParams);
+
+        gameView.setCharacterFrameListener(bima3DView::updateCharacterFrame);
+        bima3DView.setModelLoadListener(new Bima3DView.ModelLoadListener() {
+            @Override
+            public void onModelReady() {
+                gameView.setUse3dCharacter(true);
+            }
+
+            @Override
+            public void onModelError(String message) {
+                gameView.setUse3dCharacter(false);
+                showMessage("Model 3D Bima gagal dimuat. Karakter 2D tetap dapat dimainkan.\\n\\n" + message);
+            }
+        });
+
+        TextView loadModelButton = new TextView(this);
+        loadModelButton.setText("MUAT MODEL 3D");
+        loadModelButton.setTextColor(0xFFFFFFFF);
+        loadModelButton.setTextSize(12f);
+        loadModelButton.setTypeface(null, android.graphics.Typeface.BOLD);
+        loadModelButton.setGravity(Gravity.CENTER);
+        int buttonPadding = Math.round(12f * getResources().getDisplayMetrics().density);
+        loadModelButton.setPadding(buttonPadding, 0, buttonPadding, 0);
+        loadModelButton.setBackgroundColor(0xDD173D2D);
+        loadModelButton.setClickable(true);
+        loadModelButton.setOnClickListener(v -> chooseBimaModel());
+        FrameLayout.LayoutParams buttonParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Math.round(40f * getResources().getDisplayMetrics().density),
+                Gravity.TOP | Gravity.RIGHT);
+        int buttonMargin = Math.round(10f * getResources().getDisplayMetrics().density);
+        buttonParams.setMargins(0, buttonMargin, buttonMargin, 0);
+        root.addView(loadModelButton, buttonParams);
+
+        setContentView(root);
+        bima3DView.post(bima3DView::initializeRenderer);
         hideSystemUi();
     }
 
@@ -100,8 +149,43 @@ public class MainActivity extends Activity implements FarmGameView.Host {
                 .show();
     }
 
+    private void chooseBimaModel() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES,
+                new String[]{"model/gltf-binary", "application/octet-stream"});
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(intent, REQUEST_BIMA_GLB);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_BIMA_GLB || resultCode != RESULT_OK
+                || data == null || data.getData() == null) return;
+
+        Uri modelUri = data.getData();
+        try {
+            getContentResolver().takePersistableUriPermission(
+                    modelUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (SecurityException ignored) {
+            // Some document providers provide a one-time permission only.
+        }
+        if (gameView != null) gameView.setUse3dCharacter(false);
+        if (bima3DView != null) bima3DView.loadModelFromUri(modelUri);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (bima3DView != null) bima3DView.startRendering();
+    }
+
     @Override
     protected void onPause() {
+        if (bima3DView != null) bima3DView.stopRendering();
         if (gameView != null) gameView.saveGame();
         super.onPause();
     }
@@ -109,6 +193,7 @@ public class MainActivity extends Activity implements FarmGameView.Host {
     @Override
     protected void onDestroy() {
         if (gameView != null) gameView.disconnectOnline();
+        if (bima3DView != null) bima3DView.destroyRenderer();
         super.onDestroy();
     }
 }
