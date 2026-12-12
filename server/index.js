@@ -14,7 +14,7 @@ const rooms = new Map();
 
 function cleanText(value, fallback, maxLength) {
   if (typeof value !== 'string') return fallback;
-  const clean = value.replace(/[<>\\u0000-\\u001F]/g, '').trim().slice(0, maxLength);
+  const clean = value.replace(/[<>]/g, '').replace(/[\x00-\x1F]/g, '').trim().slice(0, maxLength);
   return clean || fallback;
 }
 
@@ -126,6 +126,8 @@ wss.on('connection', (ws) => {
       ws.roomName = roomName;
       ws.room = room;
       ws.playerName = cleanText(message.name, 'Petani', 18);
+      ws.x = room.clients.size === 0 ? 12.5 : 17.5;
+      ws.y = 15.5;
       room.clients.add(ws);
       sendStateToRoom(room);
       return;
