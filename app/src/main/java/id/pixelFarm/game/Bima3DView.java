@@ -109,14 +109,13 @@ public final class Bima3DView extends TextureView implements Choreographer.Frame
 
             Engine engine = Engine.create();
             modelViewer = new ModelViewer(this, engine, uiHelper, cameraManipulator);
-            modelViewer.setAutoPlayAnimations(false);
             modelViewer.getView().setBlendMode(
                     com.google.android.filament.View.BlendMode.TRANSLUCENT);
 
             Renderer.ClearOptions clearOptions = new Renderer.ClearOptions();
-            clearOptions.setClearColor(0.0, 0.0, 0.0, 0.0);
-            clearOptions.setClear(true);
-            clearOptions.setDiscard(false);
+            clearOptions.clearColor = new float[]{0.0f, 0.0f, 0.0f, 0.0f};
+            clearOptions.clear = true;
+            clearOptions.discard = false;
             modelViewer.getRenderer().setClearOptions(clearOptions);
 
             startRendering();
@@ -259,7 +258,7 @@ public final class Bima3DView extends TextureView implements Choreographer.Frame
         }
         // TransformManager instances are transient; keep the stable entity ID only.
         int rootInstance = transforms.getInstance(rootEntity);
-        baseRootTransform = transforms.getTransform(rootInstance, null);
+        baseRootTransform = transforms.getTransform(rootInstance, new float[16]);
 
         modelReady = true;
         applyFacingIfChanged();
