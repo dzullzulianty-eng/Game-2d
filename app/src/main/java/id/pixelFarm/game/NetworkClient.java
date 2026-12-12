@@ -84,12 +84,14 @@ public final class NetworkClient {
         }
     }
 
-    public void sendPosition(float x, float y) {
+    public void sendPosition(float x, float y, int facing, boolean moving) {
         JSONObject message = new JSONObject();
         try {
             message.put("type", "move");
             message.put("x", x);
             message.put("y", y);
+            message.put("facing", facing);
+            message.put("moving", moving);
             send(message);
         } catch (Exception ignored) { }
     }
