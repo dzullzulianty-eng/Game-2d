@@ -90,6 +90,15 @@ public class FarmGameView extends View implements NetworkClient.Listener {
     private float playerY = 15.5f;
     private float remoteX = 17.0f;
     private float remoteY = 15.5f;
+    private float remoteTargetX = 17.0f;
+    private float remoteTargetY = 15.5f;
+    private float localWalkPhase;
+    private float remoteWalkPhase;
+    private int localFacing = CharacterAnimator.FACE_DOWN;
+    private int remoteFacing = CharacterAnimator.FACE_DOWN;
+    private boolean localMoving;
+    private boolean wasLocalMoving;
+    private boolean remoteMoving;
     private float cameraX;
     private float cameraY;
     private float tileSize = 20f;
@@ -137,6 +146,7 @@ public class FarmGameView extends View implements NetworkClient.Listener {
         }
         online = false;
         remotePresent = false;
+        remoteMoving = false;
         connectionStatus = "OFFLINE";
         invalidate();
     }
@@ -181,6 +191,7 @@ public class FarmGameView extends View implements NetworkClient.Listener {
             JSONArray list = state.optJSONArray("players");
             String selfId = state.optString("selfId", "");
             remotePresent = false;
+            remoteMoving = false;
             if (list != null) {
                 for (int i = 0; i < list.length(); i++) {
                     JSONObject p = list.optJSONObject(i);
@@ -189,8 +200,10 @@ public class FarmGameView extends View implements NetworkClient.Listener {
                         localFemale = p.optBoolean("female", false);
                         continue;
                     }
-                    remoteX = (float) p.optDouble("x", remoteX);
-                    remoteY = (float) p.optDouble("y", remoteY);
+                    remoteTargetX = (float) p.optDouble("x", remoteTargetX);
+                    remoteTargetY = (float) p.optDouble("y", remoteTargetY);
+                    remoteFacing = safeFacing(p.optInt("facing", remoteFacing));
+                    remoteMoving = p.optBoolean("moving", false);
                     remoteName = p.optString("name", "Pemain 2");
                     remoteFemale = p.optBoolean("female", true);
                     remotePresent = true;
@@ -256,20 +269,59 @@ public class FarmGameView extends View implements NetworkClient.Listener {
     }
 
     private void updatePlayer(float dt) {
-        float length = (float) Math.sqrt(touchDirectionX * touchDirectionX + touchDirectionY * touchDirectionY);
-        if (length > 0.01f) {
+        float length = (float) Math.sqrt(
+                touchDirectionX * touchDirectionX + touchDirectionY * touchDirectionY);
+        localMoving = length > 0.01f;
+
+        if (localMoving) {
+            // Choose a stable cardinal facing from the dominant input axis.
+            if (Math.abs(touchDirectionX) > Math.abs(touchDirectionY)) {
+                localFacing = touchDirectionX < 0
+                        ? CharacterAnimator.FACE_LEFT : CharacterAnimator.FACE_RIGHT;
+            } else {
+                localFacing = touchDirectionY < 0
+                        ? CharacterAnimator.FACE_UP : CharacterAnimator.FACE_DOWN;
+            }
+
             float speed = 3.0f * dt;
             playerX += (touchDirectionX / length) * speed;
             playerY += (touchDirectionY / length) * speed;
             playerX = Math.max(1f, Math.min(WORLD_W - 2f, playerX));
             playerY = Math.max(1f, Math.min(WORLD_H - 2f, playerY));
 
+            // About five footfalls per second, with a two-step repeating cycle.
+            localWalkPhase = wrapPhase(localWalkPhase + dt * 2.5f * 6.2831853f);
+
             long now = System.currentTimeMillis();
-            if (online && network != null && now - lastNetworkSend > 130L) {
-                network.sendPosition(playerX, playerY);
+            if (online && network != null && now - lastNetworkSend > 110L) {
+                network.sendPosition(playerX, playerY, localFacing, true);
                 lastNetworkSend = now;
             }
+        } else if (wasLocalMoving && online && network != null) {
+            // Explicitly tell the other player when the walking animation stops.
+            network.sendPosition(playerX, playerY, localFacing, false);
+            lastNetworkSend = System.currentTimeMillis();
         }
+        wasLocalMoving = localMoving;
+
+        if (remoteMoving) {
+            remoteWalkPhase = wrapPhase(remoteWalkPhase + dt * 2.5f * 6.2831853f);
+        }
+
+        // Smooth network position updates so the other player's steps don't snap.
+        float interpolation = Math.min(1f, dt * 14f);
+        remoteX += (remoteTargetX - remoteX) * interpolation;
+        remoteY += (remoteTargetY - remoteY) * interpolation;
+    }
+
+    private static float wrapPhase(float phase) {
+        final float fullTurn = 6.2831853f;
+        return phase >= fullTurn ? phase % fullTurn : phase;
+    }
+
+    private static int safeFacing(int facing) {
+        return facing >= CharacterAnimator.FACE_DOWN && facing <= CharacterAnimator.FACE_RIGHT
+                ? facing : CharacterAnimator.FACE_DOWN;
     }
 
     private void updateCropGrowth() {
@@ -324,8 +376,18 @@ public class FarmGameView extends View implements NetworkClient.Listener {
 
         drawHouse(c);
         for (int i = 0; i < crops.length; i++) drawPlot(c, i);
-        drawPlayer(c, playerX, playerY, localFemale, playerName);
-        if (remotePresent) drawPlayer(c, remoteX, remoteY, remoteFemale, remoteName);
+
+        float localScreenX = (playerX - cameraX) * tileSize;
+        float localFeetY = sceneTop + (playerY - cameraY) * tileSize;
+        CharacterAnimator.draw(c, paint, tileSize, localScreenX, localFeetY,
+                localFemale, playerName, localFacing, localMoving, localWalkPhase);
+
+        if (remotePresent) {
+            float remoteScreenX = (remoteX - cameraX) * tileSize;
+            float remoteFeetY = sceneTop + (remoteY - cameraY) * tileSize;
+            CharacterAnimator.draw(c, paint, tileSize, remoteScreenX, remoteFeetY,
+                    remoteFemale, remoteName, remoteFacing, remoteMoving, remoteWalkPhase);
+        }
     }
 
     private boolean isPath(int x, int y) {
@@ -380,80 +442,6 @@ public class FarmGameView extends View implements NetworkClient.Listener {
             fill(c, x + s * .13f, y + s * .27f, x + s * .48f, y + s * .57f, 0xFF54A94A);
             fill(c, x + s * .53f, y + s * .20f, x + s * .87f, y + s * .53f, 0xFF4A9840);
             fill(c, x + s * .35f, y + s * .40f, x + s * .66f, y + s * .72f, 0xFFF3C94E);
-        }
-    }
-
-    private void drawPlayer(Canvas c, float worldX, float worldY, boolean female, String name) {
-        String[] sprite = female ? SARU : BIMA;
-
-        // Keep the sprite anchored to its feet so it walks naturally on the ground.
-        float pixel = Math.max(1.15f, tileSize / 12f);
-        float spriteWidth = 16f * pixel;
-        float spriteHeight = sprite.length * pixel;
-        float centerX = (worldX - cameraX) * tileSize;
-        float footY = sceneTop + (worldY - cameraY) * tileSize;
-        float left = centerX - spriteWidth * 0.5f;
-        float top = footY - spriteHeight;
-
-        // A soft ground shadow separates the character from the grass.
-        paint.setAntiAlias(true);
-        paint.setColor(0x660D2418);
-        c.drawOval(left + pixel * 2.2f, footY - pixel * 1.1f,
-                left + spriteWidth - pixel * 2.2f, footY + pixel * 0.35f, paint);
-        paint.setAntiAlias(false);
-
-        // Draw a one-pixel dark outline first, then the coloured pixel.
-        for (int row = 0; row < sprite.length; row++) {
-            String line = sprite[row];
-            for (int col = 0; col < 16; col++) {
-                char symbol = line.charAt(col);
-                if (symbol == '.') continue;
-
-                int color = spritePixelColor(symbol, female);
-                if (color == 0) continue;
-
-                float px = left + col * pixel;
-                float py = top + row * pixel;
-                fill(c, px - pixel * 0.08f, py - pixel * 0.08f,
-                        px + pixel * 1.08f, py + pixel * 1.08f, 0xFF29232A);
-                fill(c, px + pixel * 0.08f, py + pixel * 0.08f,
-                        px + pixel * 0.92f, py + pixel * 0.92f, color);
-            }
-        }
-
-        // Name tag has a restrained shadow for readability over bright scenery.
-        paint.setColor(0xFFFFFFFF);
-        paint.setTextSize(Math.max(10f, tileSize * 0.52f));
-        paint.setTextAlign(Paint.Align.CENTER);
-        paint.setShadowLayer(2f, 1f, 1f, 0xCC17251B);
-        c.drawText(name, centerX, top - 3f, paint);
-        paint.clearShadowLayer();
-    }
-
-    private int spritePixelColor(char pixel, boolean female) {
-        switch (pixel) {
-            case 'H': return female ? 0xFF4C2928 : 0xFF30231F; // hair
-            case 'h': return female ? 0xFF805044 : 0xFF6A4735; // hair highlight
-            case 'R': return 0xFFEA86A0;                       // hair ribbon
-            case 'S': return 0xFFF2BD91;                       // face / skin
-            case 's': return 0xFFD8946E;                       // skin shade
-            case 'W': return 0xFFFFF8E9;                       // eye white
-            case 'E': return 0xFF29212A;                       // pupils
-            case 'N': return 0xFFB96F5B;                       // nose
-            case 'M': return 0xFF923D50;                       // visible mouth
-            case 'T': return female ? 0xFFC45F78 : 0xFF397EB5; // shirt
-            case 't': return female ? 0xFFF08EA3 : 0xFF72B7E3; // shirt highlight
-            case 'u': return female ? 0xFF8E3F59 : 0xFF244E7A; // shirt shade
-            case 'L': return female ? 0xFFAD4E69 : 0xFF2D6598; // sleeves
-            case 'C': return 0xFFFFE9C5;                       // collar
-            case 'B': return 0xFFFFD46B;                       // shirt buttons
-            case 'P': return female ? 0xFF51445F : 0xFF34445F; // trousers
-            case 'p': return female ? 0xFF392E49 : 0xFF243149; // trouser shade
-            case 'A': return 0xFFE6A77E;                       // visible ankles
-            case 'D': return 0xFF49352C;                       // sandal sole
-            case 'd': return 0xFFC18A58;                       // sandal straps
-            case 'q': return 0xFFE3B77E;                       // sandal detail
-            default: return 0;
         }
     }
 
