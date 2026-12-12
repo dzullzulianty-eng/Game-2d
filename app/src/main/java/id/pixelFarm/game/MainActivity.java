@@ -66,7 +66,9 @@ public class MainActivity extends Activity implements FarmGameView.Host {
                 Math.round(40f * getResources().getDisplayMetrics().density),
                 Gravity.TOP | Gravity.RIGHT);
         int buttonMargin = Math.round(10f * getResources().getDisplayMetrics().density);
-        buttonParams.setMargins(0, buttonMargin, buttonMargin, 0);
+        // Leave the existing OFFLINE / ONLINE buttons at the far right visible.
+        buttonParams.setMargins(0, buttonMargin,
+                buttonMargin + Math.round(205f * getResources().getDisplayMetrics().density), 0);
         root.addView(loadModelButton, buttonParams);
 
         setContentView(root);

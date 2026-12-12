@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace "id.pixelFarm.game"
-    compileSdk 35
+    compileSdk 37
 
     defaultConfig {
         applicationId "id.pixelFarm.game"

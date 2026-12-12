@@ -254,10 +254,10 @@ public final class Bima3DView extends TextureView implements Choreographer.Frame
 
         TransformManager transforms = modelViewer.getEngine().getTransformManager();
         int rootEntity = modelViewer.getAsset().getRoot();
-        rootInstance = transforms.getInstance(rootEntity);
-        if (rootInstance <= 0) {
+        if (!transforms.hasComponent(rootEntity)) {
             throw new IllegalStateException("Root transform Bima tidak ditemukan.");
         }
+        rootInstance = transforms.getInstance(rootEntity);
         baseRootTransform = transforms.getTransform(rootInstance, null);
 
         modelReady = true;
