@@ -23,63 +23,6 @@ public class FarmGameView extends View implements NetworkClient.Listener {
     private static final int[] PLOT_X = {14, 15, 16, 14, 15, 16};
     private static final int[] PLOT_Y = {14, 14, 14, 15, 15, 15};
 
-    // 16x24 pixel sprites. Each character is drawn as crisp Canvas rectangles.
-    // Bima: short dark hair, blue work shirt and navy trousers.
-    // Saru: long chestnut hair with ribbon, rose shirt and dark plum trousers.
-    private static final String[] BIMA = {
-            ".......HH.......",
-            "......hHHH......",
-            ".....HHHHHH.....",
-            "....HHHHhHHH....",
-            "....HHSSSSHH....",
-            "...HHSSSSSSHH...",
-            "...HSSSSSSSSSH..",
-            "....WEE..WEE....",
-            "....SSSNNSSS....",
-            ".....SSMMSS.....",
-            "......SSSS......",
-            ".....TTCCCC.....",
-            "..LLLLTTTTLLLL..",
-            "..LLLLTttTLLLL..",
-            "...LLTTuTTTLL...",
-            "....TTTTTTTT....",
-            "....TTTBBTTT....",
-            "....PPPPPPPP....",
-            "....PPPPPPPP....",
-            ".....PPppPP.....",
-            ".....PP..PP.....",
-            ".....AA..AA.....",
-            "....Dd..Dd......",
-            "....DDDDDDDD...."
-    };
-
-    private static final String[] SARU = {
-            "......HHHH......",
-            ".....hHHHHH.....",
-            "....RRHHHHHH....",
-            "...HHHHHHHHHH...",
-            "...HHSSSSSSHH...",
-            "...HHSSSSSSHH...",
-            "...HSSSSSSSSSH..",
-            "....WEE..WEE....",
-            "....SSSNNSSS....",
-            ".....SSMMSS.....",
-            "...H..SSSS..H...",
-            ".....TTCCCC.....",
-            "H.LLLLTTTTLLLL.H",
-            "H.LLLLTttTLLLL.H",
-            ".H.LLTTuTTTLL.H.",
-            "..H.TTTTTTTT.H..",
-            "...H.TTBBTT.H...",
-            "...HPPPPPPPPH...",
-            "...HPPPPPPPPH...",
-            ".....PPppPP.....",
-            ".....PP..PP.....",
-            ".....AA..AA.....",
-            "....Dd..Dd......",
-            "....DDDDDDDD...."
-    };
-
     private final Paint paint = new Paint();
     private final Host host;
     private final SharedPreferences prefs;
@@ -290,7 +233,7 @@ public class FarmGameView extends View implements NetworkClient.Listener {
             playerY = Math.max(1f, Math.min(WORLD_H - 2f, playerY));
 
             // About five footfalls per second, with a two-step repeating cycle.
-            localWalkPhase = wrapPhase(localWalkPhase + dt * 2.5f * 6.2831853f);
+            localWalkPhase = wrapPhase(localWalkPhase + dt * 1.20f * 6.2831853f);
 
             long now = System.currentTimeMillis();
             if (online && network != null && now - lastNetworkSend > 110L) {
@@ -305,7 +248,7 @@ public class FarmGameView extends View implements NetworkClient.Listener {
         wasLocalMoving = localMoving;
 
         if (remoteMoving) {
-            remoteWalkPhase = wrapPhase(remoteWalkPhase + dt * 2.5f * 6.2831853f);
+            remoteWalkPhase = wrapPhase(remoteWalkPhase + dt * 1.20f * 6.2831853f);
         }
 
         // Smooth network position updates so the other player's steps don't snap.
@@ -374,15 +317,9 @@ public class FarmGameView extends View implements NetworkClient.Listener {
         // Draw only the two test characters. Their feet define their world position.
         float localScreenX = (playerX - cameraX) * tileSize;
         float localFeetY = sceneTop + (playerY - cameraY) * tileSize;
+        // This development stage intentionally renders Bima alone.
         CharacterAnimator.draw(c, paint, tileSize, localScreenX, localFeetY,
-                localFemale, playerName, localFacing, localMoving, localWalkPhase);
-
-        if (remotePresent) {
-            float remoteScreenX = (remoteX - cameraX) * tileSize;
-            float remoteFeetY = sceneTop + (remoteY - cameraY) * tileSize;
-            CharacterAnimator.draw(c, paint, tileSize, remoteScreenX, remoteFeetY,
-                    remoteFemale, remoteName, remoteFacing, remoteMoving, remoteWalkPhase);
-        }
+                "Bima", localFacing, localMoving, localWalkPhase);
     }
 
     private boolean isPath(int x, int y) {
@@ -447,7 +384,7 @@ public class FarmGameView extends View implements NetworkClient.Listener {
         paint.setColor(0xFFFFFFFF);
         paint.setTextAlign(Paint.Align.LEFT);
         paint.setTextSize(16f);
-        c.drawText("PIXEL FARM — TEST GERAK", 14, 23, paint);
+        c.drawText("BIMA — TEST ANIMASI", 14, 23, paint);
 
         paint.setTextSize(10f);
         paint.setColor(online ? 0xFFB9F2A4 : 0xFFFFE2A5);
@@ -473,8 +410,8 @@ public class FarmGameView extends View implements NetworkClient.Listener {
         paint.setTextAlign(Paint.Align.LEFT);
         paint.setTextSize(10f);
         paint.setColor(0xFFE5F0DE);
-        c.drawText("GERAK", 154f, h - 82f, paint);
-        c.drawText("Tekan dan tahan arah", 154f, h - 64f, paint);
+        c.drawText("GERAK HALUS", 154f, h - 82f, paint);
+        c.drawText("8 fase langkah", 154f, h - 64f, paint);
         c.drawText("Lepas untuk berhenti", 154f, h - 48f, paint);
     }
 
