@@ -41,7 +41,9 @@ function sendStateToRoom(room) {
     name: client.playerName,
     x: client.x,
     y: client.y,
-    female: index === 1
+    facing: client.facing,
+    moving: client.moving,
+    female: client.female
   }));
 
   for (const client of room.clients) {
@@ -97,6 +99,9 @@ wss.on('connection', (ws) => {
   ws.playerName = 'Petani';
   ws.x = 12.5;
   ws.y = 15.5;
+  ws.facing = 0;
+  ws.moving = false;
+  ws.female = false;
   ws.room = null;
 
   ws.on('message', (raw) => {
@@ -129,6 +134,7 @@ wss.on('connection', (ws) => {
       ws.playerName = cleanText(message.name, 'Petani', 18);
       ws.x = room.clients.size === 0 ? 12.5 : 17.5;
       ws.y = 15.5;
+      ws.female = room.clients.size === 1;
       room.clients.add(ws);
       sendStateToRoom(room);
       return;
@@ -145,6 +151,11 @@ wss.on('connection', (ws) => {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
       ws.x = Math.max(1, Math.min(WORLD_W - 2, x));
       ws.y = Math.max(1, Math.min(WORLD_H - 2, y));
+      const facing = Number(message.facing);
+      if (Number.isInteger(facing) && facing >= 0 && facing <= 3) {
+        ws.facing = facing;
+      }
+      ws.moving = message.moving === true;
       sendStateToRoom(ws.room);
       return;
     }
