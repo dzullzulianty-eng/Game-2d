@@ -3,13 +3,7 @@ package id.pixelFarm.game;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 
-/**
- * Pixel-art character renderer and lightweight 2.5D walk-cycle animator.
- *
- * Each character uses a 16x24 source grid. The renderer keeps pixel edges crisp,
- * anchors the feet to the map, and builds a four-phase alternating walk cycle
- * from separate arm and leg poses. It has no Bitmap allocations in the game loop.
- */
+/** Bima-only pixel renderer with an interpolated eight-pose walk cycle. */
 public final class CharacterAnimator {
     public static final int FACE_DOWN = 0;
     public static final int FACE_UP = 1;
@@ -18,8 +12,11 @@ public final class CharacterAnimator {
 
     private static final int GRID_W = 16;
     private static final int GRID_H = 24;
+    private static final int WALK_FRAMES = 8;
     private static final float TWO_PI = (float) (Math.PI * 2.0);
+    private static final int OUTLINE = 0xFF29232A;
 
+    // Bima: hair, face, eyes, collar, blue work shirt, navy trousers and sandals.
     private static final String[] BIMA = {
             ".......HH.......",
             "......hHHH......",
@@ -47,219 +44,239 @@ public final class CharacterAnimator {
             "....DDDDDDDD...."
     };
 
-    private static final String[] SARU = {
-            "......HHHH......",
-            ".....hHHHHH.....",
-            "....RRHHHHHH....",
-            "...HHHHHHHHHH...",
-            "...HHSSSSSSHH...",
-            "...HHSSSSSSHH...",
-            "...HSSSSSSSSSH..",
-            "....WEE..WEE....",
-            "....SSSNNSSS....",
-            ".....SSMMSS.....",
-            "...H..SSSS..H...",
-            ".....TTCCCC.....",
-            "H.LLLLTTTTLLLL.H",
-            "H.LLLLTttTLLLL.H",
-            ".H.LLTTuTTTLL.H.",
-            "..H.TTTTTTTT.H..",
-            "...H.TTBBTT.H...",
-            "...HPPPPPPPPH...",
-            "...HPPPPPPPPH...",
-            ".....PPppPP.....",
-            ".....PP..PP.....",
-            ".....AA..AA.....",
-            "....Dd..Dd......",
-            "....DDDDDDDD...."
-    };
+    private CharacterAnimator() { }
 
-    private CharacterAnimator() {
-        // Utility class.
-    }
-
-    /**
-     * Draws one player. walkPhase is measured in radians and advances while moving.
-     * The caller owns movement and world coordinates; this class only renders.
-     */
     public static void draw(Canvas canvas, Paint paint, float tileSize,
-                            float centerX, float feetY, boolean female,
-                            String displayName, int facing, boolean moving,
-                            float walkPhase) {
+                            float centerX, float feetY, String displayName,
+                            int facing, boolean moving, float walkPhase) {
         if (canvas == null || paint == null) return;
 
-        int safeFacing = facing >= FACE_DOWN && facing <= FACE_RIGHT ? facing : FACE_DOWN;
-        String[] sprite = female ? SARU : BIMA;
-
-        // One source pixel is one twelfth of a ground tile, keeping the art crisp
-        // and the character close to two tiles tall on common phone resolutions.
-        float pixel = Math.max(1.15f, tileSize / 12f);
+        int direction = facing >= FACE_DOWN && facing <= FACE_RIGHT ? facing : FACE_DOWN;
+        float pixel = Math.max(1.2f, tileSize / 12f);
         float spriteWidth = GRID_W * pixel;
         float spriteHeight = GRID_H * pixel;
         float left = centerX - spriteWidth * 0.5f;
-        float feet = feetY;
-
         float phase = moving ? walkPhase : 0f;
-        float stride = moving ? (float) Math.sin(phase) : 0f;
-        float bodyBob = moving ? Math.abs((float) Math.sin(phase * 2f)) * pixel * 0.20f : 0f;
-        float armSwing = moving ? (float) Math.sin(phase) * pixel * 0.72f : 0f;
-        float bodyTop = feet - spriteHeight + bodyBob;
+        float stride = moving ? sampleEightFrameCurve(phase) : 0f;
+        float bob = moving
+                ? (0.5f - 0.5f * (float) Math.cos(phase * 2f)) * pixel * 0.20f
+                : 0f;
+        float bodyTop = feetY - spriteHeight + bob;
+        boolean mirror = direction == FACE_LEFT;
 
-        // The oval is intentionally anti-aliased; the sprite pixels below are not.
-        paint.setAntiAlias(true);
+        // Soft contact shadow under Bima.
         paint.setStyle(Paint.Style.FILL);
+        paint.setAntiAlias(true);
         paint.setColor(0x660D2418);
-        canvas.drawOval(left + pixel * 2.2f, feet - pixel * 0.95f,
-                left + spriteWidth - pixel * 2.2f, feet + pixel * 0.30f, paint);
+        canvas.drawOval(left + pixel * 2.2f, feetY - pixel * 0.85f,
+                left + spriteWidth - pixel * 2.2f, feetY + pixel * 0.28f, paint);
         paint.setAntiAlias(false);
 
-        boolean mirror = safeFacing == FACE_LEFT;
-
-        // Draw head, torso, sleeves and upper trousers. Lower legs are rendered
-        // separately so each foot can lift and move independently.
+        // Pixel outline and color passes.
         for (int row = 0; row < 20; row++) {
-            String line = sprite[row];
-            for (int sourceCol = 0; sourceCol < GRID_W; sourceCol++) {
-                char symbol = line.charAt(sourceCol);
-                if (symbol == '.') continue;
+            String line = BIMA[row];
+            for (int col = 0; col < GRID_W; col++) {
+                char symbol = line.charAt(col);
+                if (symbol == '.' || hiddenInDirection(direction, row, col)) continue;
 
-                if (isHiddenFarEye(safeFacing, row, sourceCol)) continue;
-
-                int outputCol = mirror ? GRID_W - 1 - sourceCol : sourceCol;
-                int color = pixelColor(symbol, female, safeFacing, row, sourceCol);
-                if (color == 0) continue;
-
-                float offsetX = 0f;
-                float offsetY = bodyBob;
-                if (moving && symbol == 'L' && row >= 12 && row <= 15) {
-                    // Arms swing opposite one another as the legs alternate.
-                    offsetY += sourceCol < 8 ? armSwing : -armSwing;
+                int drawCol = mirror ? GRID_W - 1 - col : col;
+                float x = left + drawCol * pixel;
+                float y = bodyTop + row * pixel;
+                if (isSilhouetteEdge(row, col)) {
+                    drawRect(canvas, paint, x - pixel * 0.10f, y - pixel * 0.10f,
+                            x + pixel * 1.10f, y + pixel * 1.10f, OUTLINE);
                 }
-                if (moving && female && symbol == 'H' && row >= 11 && row <= 16) {
-                    // Saru's loose side locks lag slightly behind the body.
-                    offsetX = (float) Math.sin(phase - 0.55f) * pixel * 0.30f;
-                }
-
-                drawPixel(canvas, paint,
-                        left + outputCol * pixel + offsetX,
-                        bodyTop + row * pixel + offsetY,
-                        pixel, color);
+                drawRect(canvas, paint, x, y, x + pixel, y + pixel,
+                        pixelColor(symbol, row, col, direction));
             }
         }
 
-        drawAnimatedLeg(canvas, paint, left, feet, pixel,
-                mirror ? 9f : 5f, stride, female);
-        drawAnimatedLeg(canvas, paint, left, feet, pixel,
-                mirror ? 5f : 9f, -stride, female);
+        drawFaceAndClothingDetails(canvas, paint, left, bodyTop, pixel, mirror, direction);
 
-        // Name label with a small shadow so it stays legible above the sprite.
+        // Exposed forearms and hands move opposite to the legs.
+        drawArm(canvas, paint, left + pixel * 1.65f, bodyTop + pixel * 12.5f,
+                pixel, -stride * pixel * 1.10f, -stride, false);
+        drawArm(canvas, paint, left + pixel * 12.35f, bodyTop + pixel * 12.5f,
+                pixel, stride * pixel * 1.10f, stride, true);
+
+        drawLeg(canvas, paint, left, feetY, pixel, mirror ? 9.2f : 5.1f, stride);
+        drawLeg(canvas, paint, left, feetY, pixel, mirror ? 5.1f : 9.2f, -stride);
+
         paint.setAntiAlias(true);
         paint.setColor(0xFFFFFFFF);
         paint.setTextSize(Math.max(10f, tileSize * 0.52f));
         paint.setTextAlign(Paint.Align.CENTER);
         paint.setShadowLayer(2f, 1f, 1f, 0xCC17251B);
-        canvas.drawText(displayName == null ? "" : displayName,
+        canvas.drawText(displayName == null || displayName.isEmpty() ? "Bima" : displayName,
                 centerX, bodyTop - pixel * 1.7f, paint);
         paint.clearShadowLayer();
         paint.setAntiAlias(false);
     }
 
-    private static boolean isHiddenFarEye(int facing, int row, int col) {
-        if (facing != FACE_LEFT && facing != FACE_RIGHT) return false;
-        // The sprite is mirrored for left-facing movement. Keep the eye nearest
-        // the direction of travel and remove the far eye for a clean profile.
-        return row == 7 && col >= 4 && col <= 6;
+    /** Samples eight gait key poses using Catmull-Rom interpolation. */
+    private static float sampleEightFrameCurve(float phase) {
+        float normalized = phase % TWO_PI;
+        if (normalized < 0f) normalized += TWO_PI;
+        float position = normalized * WALK_FRAMES / TWO_PI;
+        int index = (int) Math.floor(position);
+        float t = position - index;
+        float p0 = (float) Math.sin((index - 1) * TWO_PI / WALK_FRAMES);
+        float p1 = (float) Math.sin(index * TWO_PI / WALK_FRAMES);
+        float p2 = (float) Math.sin((index + 1) * TWO_PI / WALK_FRAMES);
+        float p3 = (float) Math.sin((index + 2) * TWO_PI / WALK_FRAMES);
+        float t2 = t * t;
+        float t3 = t2 * t;
+        return 0.5f * ((2f * p1) + (-p0 + p2) * t
+                + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2
+                + (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
     }
 
-    private static int pixelColor(char symbol, boolean female, int facing,
-                                  int row, int col) {
-        if (facing == FACE_UP && row >= 4 && row <= 10) {
-            // Rear head view: hide all facial features and show the back of the hair.
-            if (symbol == 'S' || symbol == 'W' || symbol == 'E'
-                    || symbol == 'N' || symbol == 'M') {
-                return female ? 0xFF4C2928 : 0xFF30231F;
-            }
-        }
+    private static boolean hiddenInDirection(int facing, int row, int col) {
+        return (facing == FACE_LEFT || facing == FACE_RIGHT)
+                && row == 7 && col >= 4 && col <= 6;
+    }
+
+    private static boolean isSilhouetteEdge(int row, int col) {
+        return empty(row - 1, col) || empty(row + 1, col)
+                || empty(row, col - 1) || empty(row, col + 1);
+    }
+
+    private static boolean empty(int row, int col) {
+        return row < 0 || row >= 20 || col < 0 || col >= GRID_W
+                || BIMA[row].charAt(col) == '.';
+    }
+
+    private static int pixelColor(char symbol, int row, int col, int facing) {
+        if (facing == FACE_UP && row >= 4 && row <= 10
+                && (symbol == 'S' || symbol == 'W' || symbol == 'E'
+                || symbol == 'N' || symbol == 'M')) return 0xFF30231F;
 
         switch (symbol) {
-            case 'H': return female ? 0xFF4C2928 : 0xFF30231F;
-            case 'h': return female ? 0xFF805044 : 0xFF6A4735;
-            case 'R': return 0xFFEA86A0;
-            case 'S': return 0xFFF2BD91;
-            case 's': return 0xFFD8946E;
+            case 'H': return 0xFF30231F;
+            case 'h': return 0xFF77513B;
+            case 'S':
+                if (col == 3 || col == 12) return 0xFFE5A77D;
+                if (row == 8) return 0xFFF6C69A;
+                return 0xFFF0B98C;
             case 'W': return 0xFFFFF8E9;
             case 'E': return 0xFF29212A;
             case 'N': return 0xFFB96F5B;
             case 'M': return 0xFF923D50;
-            case 'T': return female ? 0xFFC45F78 : 0xFF397EB5;
-            case 't': return female ? 0xFFF08EA3 : 0xFF72B7E3;
-            case 'u': return female ? 0xFF8E3F59 : 0xFF244E7A;
-            case 'L': return female ? 0xFFAD4E69 : 0xFF2D6598;
+            case 'T':
+                if (col == 4 || col == 11) return 0xFF2C6594;
+                return 0xFF397EB5;
+            case 't': return 0xFF79B9E3;
+            case 'u': return 0xFF244E7A;
+            case 'L': return 0xFF2D6598;
             case 'C': return 0xFFFFE9C5;
             case 'B': return 0xFFFFD46B;
-            case 'P': return female ? 0xFF51445F : 0xFF34445F;
-            case 'p': return female ? 0xFF392E49 : 0xFF243149;
+            case 'P':
+                if (col == 5 || col == 10) return 0xFF293950;
+                return 0xFF34445F;
+            case 'p': return 0xFF243149;
             case 'A': return 0xFFE6A77E;
             case 'D': return 0xFF49352C;
             case 'd': return 0xFFC18A58;
-            case 'q': return 0xFFE3B77E;
             default: return 0;
         }
     }
 
-    private static void drawAnimatedLeg(Canvas canvas, Paint paint,
-                                        float left, float feet, float pixel,
-                                        float baseColumn, float legStride,
-                                        boolean female) {
-        // Four recognizable gait phases emerge from the alternating sine poses:
-        // contact, passing, opposite contact, passing.
-        float xOffset = legStride * pixel * 0.88f;
-        float lift = Math.max(0f, legStride) * pixel * 1.30f;
-        float x = left + baseColumn * pixel + xOffset;
+    private static void drawFaceAndClothingDetails(Canvas canvas, Paint paint,
+                                                    float left, float top, float pixel,
+                                                    boolean mirror, int facing) {
+        if (facing != FACE_UP) {
+            float eyeY = top + pixel * 7.15f;
+            float eyeLeft = left + pixel * (mirror ? 10.2f : 5.1f);
+            float eyeRight = left + pixel * (mirror ? 5.1f : 10.2f);
+            drawRect(canvas, paint, eyeLeft, eyeY, eyeLeft + pixel * 0.35f,
+                    eyeY + pixel * 0.35f, 0xFFFFFFFF);
+            drawRect(canvas, paint, eyeRight, eyeY, eyeRight + pixel * 0.35f,
+                    eyeY + pixel * 0.35f, 0xFFFFFFFF);
+            drawRect(canvas, paint, left + pixel * 4.1f, top + pixel * 9.1f,
+                    left + pixel * 4.8f, top + pixel * 9.7f, 0xFFE8A17E);
+            drawRect(canvas, paint, left + pixel * 11.1f, top + pixel * 9.1f,
+                    left + pixel * 11.8f, top + pixel * 9.7f, 0xFFE8A17E);
+        }
+
+        // Tiny seam, folds, and stitching pixels on the blue shirt.
+        drawRect(canvas, paint, left + pixel * 7.75f, top + pixel * 12.1f,
+                left + pixel * 8.05f, top + pixel * 15.7f, 0xFF2C6594);
+        drawRect(canvas, paint, left + pixel * 6.0f, top + pixel * 13.3f,
+                left + pixel * 6.45f, top + pixel * 13.8f, 0xFF9BCBE9);
+        drawRect(canvas, paint, left + pixel * 9.4f, top + pixel * 14.5f,
+                left + pixel * 9.8f, top + pixel * 15.0f, 0xFF9BCBE9);
+        drawRect(canvas, paint, left + pixel * 7.8f, top + pixel * 16.0f,
+                left + pixel * 8.2f, top + pixel * 16.5f, 0xFF244E7A);
+    }
+
+    private static void drawArm(Canvas canvas, Paint paint, float x, float y,
+                                float pixel, float swingY, float swingX,
+                                boolean rightSide) {
+        float handX = x + swingX * pixel * 0.22f;
+        float sleeveY = y + swingY * 0.42f;
+        drawBlock(canvas, paint, handX, sleeveY, pixel * 2.0f, pixel * 3.1f,
+                0xFF244E7A, 0xFF397EB5);
+        drawRect(canvas, paint, handX + pixel * (rightSide ? 1.25f : 0.35f),
+                sleeveY + pixel * 0.65f, handX + pixel * (rightSide ? 1.65f : 0.75f),
+                sleeveY + pixel * 1.25f, 0xFF79B9E3);
+
+        float forearmY = sleeveY + pixel * 2.7f;
+        drawBlock(canvas, paint, handX + pixel * 0.25f, forearmY,
+                pixel * 1.55f, pixel * 2.1f, 0xFFD99470, 0xFFF0B98C);
+        drawRect(canvas, paint, handX + pixel * 0.45f, forearmY + pixel * 0.45f,
+                handX + pixel * 0.75f, forearmY + pixel * 1.55f, 0xFFE6A77E);
+
+        float palmY = forearmY + pixel * 1.75f;
+        drawBlock(canvas, paint, handX + pixel * 0.10f, palmY,
+                pixel * 1.9f, pixel * 1.55f, 0xFFD99470, 0xFFF0B98C);
+        drawRect(canvas, paint, handX + pixel * 0.35f, palmY + pixel * 1.15f,
+                handX + pixel * 0.62f, palmY + pixel * 1.55f, 0xFFE6A77E);
+        drawRect(canvas, paint, handX + pixel * 1.05f, palmY + pixel * 1.15f,
+                handX + pixel * 1.32f, palmY + pixel * 1.55f, 0xFFE6A77E);
+    }
+
+    private static void drawLeg(Canvas canvas, Paint paint, float left, float feet,
+                                float pixel, float baseColumn, float legStride) {
+        float x = left + baseColumn * pixel + legStride * pixel * 0.78f;
+        float lift = Math.max(0f, legStride) * pixel * 1.15f;
         float y = feet - GRID_H * pixel - lift;
 
-        int trouser = female ? 0xFF51445F : 0xFF34445F;
-        int trouserShade = female ? 0xFF392E49 : 0xFF243149;
+        drawBlock(canvas, paint, x, y + pixel * 20.0f,
+                pixel * 2.35f, pixel * 1.95f, 0xFF243149, 0xFF34445F);
+        drawRect(canvas, paint, x + pixel * 1.60f, y + pixel * 20.20f,
+                x + pixel * 2.15f, y + pixel * 21.65f, 0xFF202D43);
+        drawRect(canvas, paint, x + pixel * 0.45f, y + pixel * 20.55f,
+                x + pixel * 0.90f, y + pixel * 20.95f, 0xFF536782);
 
-        // Two-pixel trouser leg, with a shaded outer pixel for volume.
-        drawOutlinedBlock(canvas, paint, x, y + pixel * 20f,
-                pixel * 2.45f, pixel * 1.95f, trouser);
-        drawPixel(canvas, paint, x + pixel * 1.72f, y + pixel * 20.15f,
-                pixel * 0.62f, trouserShade);
+        drawBlock(canvas, paint, x + pixel * 0.25f, y + pixel * 21.85f,
+                pixel * 1.95f, pixel * 0.95f, 0xFFD99470, 0xFFF0B98C);
 
-        // Bare ankle remains visibly separate from the trouser cuff.
-        drawOutlinedBlock(canvas, paint, x + pixel * 0.28f, y + pixel * 21.85f,
-                pixel * 1.90f, pixel * 0.95f, 0xFFE6A77E);
-
-        // Sandal: dark sole, warm upper, and a diagonal-looking pixel strap.
-        drawOutlinedBlock(canvas, paint, x - pixel * 0.35f, y + pixel * 23.05f,
-                pixel * 3.05f, pixel * 0.72f, 0xFF49352C);
-        drawOutlinedBlock(canvas, paint, x + pixel * 0.18f, y + pixel * 22.62f,
-                pixel * 2.05f, pixel * 0.48f, 0xFFC18A58);
-        drawPixel(canvas, paint, x + pixel * 1.48f, y + pixel * 22.66f,
-                pixel * 0.55f, 0xFFE3B77E);
+        drawBlock(canvas, paint, x - pixel * 0.35f, y + pixel * 23.02f,
+                pixel * 3.05f, pixel * 0.78f, 0xFF30231F, 0xFF49352C);
+        drawRect(canvas, paint, x + pixel * 0.28f, y + pixel * 22.72f,
+                x + pixel * 2.15f, y + pixel * 23.22f, 0xFFC18A58);
+        drawRect(canvas, paint, x + pixel * 1.48f, y + pixel * 22.72f,
+                x + pixel * 1.82f, y + pixel * 23.02f, 0xFFE3B77E);
     }
 
-    private static void drawOutlinedBlock(Canvas canvas, Paint paint,
-                                          float x, float y, float width,
-                                          float height, int color) {
-        float outline = Math.max(0.45f, Math.min(width, height) * 0.08f);
-        paint.setColor(0xFF29232A);
-        canvas.drawRect(x - outline, y - outline,
-                x + width + outline, y + height + outline, paint);
-        paint.setColor(color);
-        canvas.drawRect(x, y, x + width, y + height, paint);
+    private static void drawBlock(Canvas canvas, Paint paint, float x, float y,
+                                  float width, float height, int shade, int base) {
+        float edge = Math.max(0.35f, Math.min(width, height) * 0.09f);
+        drawRect(canvas, paint, x - edge, y - edge,
+                x + width + edge, y + height + edge, OUTLINE);
+        drawRect(canvas, paint, x, y, x + width, y + height, base);
+        drawRect(canvas, paint, x + width * 0.12f, y + height * 0.12f,
+                x + width * 0.27f, y + height * 0.88f, shade);
     }
 
-    private static void drawPixel(Canvas canvas, Paint paint,
-                                  float x, float y, float size, int color) {
-        // Integer-aligned edges prevent blurry half-pixel seams on Canvas.
-        int left = Math.round(x);
-        int top = Math.round(y);
-        int right = Math.max(left + 1, Math.round(x + size));
-        int bottom = Math.max(top + 1, Math.round(y + size));
+    private static void drawRect(Canvas canvas, Paint paint, float left, float top,
+                                 float right, float bottom, int color) {
+        paint.setAntiAlias(false);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(color);
-        canvas.drawRect(left, top, right, bottom, paint);
+        int l = Math.round(left);
+        int t = Math.round(top);
+        canvas.drawRect(l, t, Math.max(l + 1, Math.round(right)),
+                Math.max(t + 1, Math.round(bottom)), paint);
     }
 }
