@@ -23,17 +23,61 @@ public class FarmGameView extends View implements NetworkClient.Listener {
     private static final int[] PLOT_X = {14, 15, 16, 14, 15, 16};
     private static final int[] PLOT_Y = {14, 14, 14, 15, 15, 15};
 
+    // 16x24 pixel sprites. Each character is drawn as crisp Canvas rectangles.
+    // Bima: short dark hair, blue work shirt and navy trousers.
+    // Saru: long chestnut hair with ribbon, rose shirt and dark plum trousers.
     private static final String[] BIMA = {
-            "....HHHH....", "...HHHHHH...", "..HHSSSSHH..", ".HHSSSSSSHH.",
-            "..SSSESSS...", "..SSSSSS....", "...TTTTT....", "..TTTTTTT...",
-            "..TTTTTTT...", "...TTTTT....", "...PPPP.....", "..PPPPPP....",
-            "..PP..PP....", "..PP..PP....", "..BB..BB....", ".BBBB..BBBB."
+            ".......HH.......",
+            "......hHHH......",
+            ".....HHHHHH.....",
+            "....HHHHhHHH....",
+            "....HHSSSSHH....",
+            "...HHSSSSSSHH...",
+            "...HSSSSSSSSSH..",
+            "....WEE..WEE....",
+            "....SSSNNSSS....",
+            ".....SSMMSS.....",
+            "......SSSS......",
+            ".....TTCCCC.....",
+            "..LLLLTTTTLLLL..",
+            "..LLLLTttTLLLL..",
+            "...LLTTuTTTLL...",
+            "....TTTTTTTT....",
+            "....TTTBBTTT....",
+            "....PPPPPPPP....",
+            "....PPPPPPPP....",
+            ".....PPppPP.....",
+            ".....PP..PP.....",
+            ".....AA..AA.....",
+            "....Dd..Dd......",
+            "....DDDDDDDD...."
     };
+
     private static final String[] SARU = {
-            "....HHHH....", "...HHHHHH...", "..HHSSSSHH..", ".HHSSSSSSHH.",
-            "..SSSESSS...", "..SSSSSS....", "...TTTTT....", "..TTTTTTT...",
-            "..TTTTTTT...", "...TTTTT....", "...PPPP.....", "..PPPPPP....",
-            "..PP..PP....", "..PP..PP....", "..BB..BB....", ".BBBB..BBBB."
+            "......HHHH......",
+            ".....hHHHHH.....",
+            "....RRHHHHHH....",
+            "...HHHHHHHHHH...",
+            "...HHSSSSSSHH...",
+            "...HHSSSSSSHH...",
+            "...HSSSSSSSSSH..",
+            "....WEE..WEE....",
+            "....SSSNNSSS....",
+            ".....SSMMSS.....",
+            "...H..SSSS..H...",
+            ".....TTCCCC.....",
+            "H.LLLLTTTTLLLL.H",
+            "H.LLLLTttTLLLL.H",
+            ".H.LLTTuTTTLL.H.",
+            "..H.TTTTTTTT.H..",
+            "...H.TTBBTT.H...",
+            "...HPPPPPPPPH...",
+            "...HPPPPPPPPH...",
+            ".....PPppPP.....",
+            ".....PP..PP.....",
+            ".....AA..AA.....",
+            "....Dd..Dd......",
+            "....DDDDDDDD...."
     };
 
     private final Paint paint = new Paint();
@@ -340,32 +384,75 @@ public class FarmGameView extends View implements NetworkClient.Listener {
     }
 
     private void drawPlayer(Canvas c, float worldX, float worldY, boolean female, String name) {
-        float x = (worldX - cameraX) * tileSize - tileSize * .5f;
-        float y = sceneTop + (worldY - cameraY) * tileSize - tileSize * .95f;
         String[] sprite = female ? SARU : BIMA;
-        float pixel = tileSize / 12f;
+
+        // Keep the sprite anchored to its feet so it walks naturally on the ground.
+        float pixel = Math.max(1.15f, tileSize / 12f);
+        float spriteWidth = 16f * pixel;
+        float spriteHeight = sprite.length * pixel;
+        float centerX = (worldX - cameraX) * tileSize;
+        float footY = sceneTop + (worldY - cameraY) * tileSize;
+        float left = centerX - spriteWidth * 0.5f;
+        float top = footY - spriteHeight;
+
+        // A soft ground shadow separates the character from the grass.
+        paint.setAntiAlias(true);
+        paint.setColor(0x660D2418);
+        c.drawOval(left + pixel * 2.2f, footY - pixel * 1.1f,
+                left + spriteWidth - pixel * 2.2f, footY + pixel * 0.35f, paint);
+        paint.setAntiAlias(false);
+
+        // Draw a one-pixel dark outline first, then the coloured pixel.
         for (int row = 0; row < sprite.length; row++) {
             String line = sprite[row];
-            for (int col = 0; col < line.length(); col++) {
-                int color = spriteColor(line.charAt(col), female);
-                if (color != 0) fill(c, x + col * pixel, y + row * pixel,
-                        x + (col + 1) * pixel + .2f, y + (row + 1) * pixel + .2f, color);
+            for (int col = 0; col < 16; col++) {
+                char symbol = line.charAt(col);
+                if (symbol == '.') continue;
+
+                int color = spritePixelColor(symbol, female);
+                if (color == 0) continue;
+
+                float px = left + col * pixel;
+                float py = top + row * pixel;
+                fill(c, px - pixel * 0.08f, py - pixel * 0.08f,
+                        px + pixel * 1.08f, py + pixel * 1.08f, 0xFF29232A);
+                fill(c, px + pixel * 0.08f, py + pixel * 0.08f,
+                        px + pixel * 0.92f, py + pixel * 0.92f, color);
             }
         }
+
+        // Name tag has a restrained shadow for readability over bright scenery.
         paint.setColor(0xFFFFFFFF);
-        paint.setTextSize(Math.max(9f, tileSize * .48f));
+        paint.setTextSize(Math.max(10f, tileSize * 0.52f));
         paint.setTextAlign(Paint.Align.CENTER);
-        c.drawText(name, x + tileSize * .5f, y - 3f, paint);
+        paint.setShadowLayer(2f, 1f, 1f, 0xCC17251B);
+        c.drawText(name, centerX, top - 3f, paint);
+        paint.clearShadowLayer();
     }
 
-    private int spriteColor(char pixel, boolean female) {
+    private int spritePixelColor(char pixel, boolean female) {
         switch (pixel) {
-            case 'H': return female ? 0xFF5A342B : 0xFF3B2923;
-            case 'S': return 0xFFF0B88C;
-            case 'E': return 0xFF30251F;
-            case 'T': return female ? 0xFFE2A5B1 : 0xFF4F82BE;
-            case 'P': return female ? 0xFF6A9B58 : 0xFF4F526C;
-            case 'B': return 0xFF47372E;
+            case 'H': return female ? 0xFF4C2928 : 0xFF30231F; // hair
+            case 'h': return female ? 0xFF805044 : 0xFF6A4735; // hair highlight
+            case 'R': return 0xFFEA86A0;                       // hair ribbon
+            case 'S': return 0xFFF2BD91;                       // face / skin
+            case 's': return 0xFFD8946E;                       // skin shade
+            case 'W': return 0xFFFFF8E9;                       // eye white
+            case 'E': return 0xFF29212A;                       // pupils
+            case 'N': return 0xFFB96F5B;                       // nose
+            case 'M': return 0xFF923D50;                       // visible mouth
+            case 'T': return female ? 0xFFC45F78 : 0xFF397EB5; // shirt
+            case 't': return female ? 0xFFF08EA3 : 0xFF72B7E3; // shirt highlight
+            case 'u': return female ? 0xFF8E3F59 : 0xFF244E7A; // shirt shade
+            case 'L': return female ? 0xFFAD4E69 : 0xFF2D6598; // sleeves
+            case 'C': return 0xFFFFE9C5;                       // collar
+            case 'B': return 0xFFFFD46B;                       // shirt buttons
+            case 'P': return female ? 0xFF51445F : 0xFF34445F; // trousers
+            case 'p': return female ? 0xFF392E49 : 0xFF243149; // trouser shade
+            case 'A': return 0xFFE6A77E;                       // visible ankles
+            case 'D': return 0xFF49352C;                       // sandal sole
+            case 'd': return 0xFFC18A58;                       // sandal straps
+            case 'q': return 0xFFE3B77E;                       // sandal detail
             default: return 0;
         }
     }
